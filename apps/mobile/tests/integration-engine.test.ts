@@ -333,7 +333,7 @@ describe('engine E2E over real SQLite (M5.4)', () => {
     await engine.refreshActivity();
     const rows = await getActivityRows(db);
     const days = rows.map((r) => r.day).sort();
-    expect(days).toEqual([yesterday, today].sort());
+    expect(days).toEqual([yesterday, yesterday, today].sort());
     expect(rows.filter((r) => r.day === yesterday)).toHaveLength(2);
     expect(rows.filter((r) => r.day === today)).toHaveLength(1);
   });
