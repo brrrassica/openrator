@@ -272,9 +272,20 @@ function KeyEditor({
     setSaving(true);
     setErr(null);
     try {
+      // Parse once and reject junk before it reaches the management API:
+      // Number('12.5.3') is NaN and JSON.stringify would serialise it as
+      // null, silently clearing the limit server-side (issue #68).
+      let parsedLimit = 0;
+      if (limit.trim()) {
+        parsedLimit = Number(limit);
+        if (!Number.isFinite(parsedLimit) || parsedLimit < 0) {
+          setErr('Limit must be a positive number');
+          return;
+        }
+      }
       await management.patchKey(adminKey.hash, {
         label: label.trim() || undefined,
-        limit: limit.trim() ? Number(limit) : 0,
+        limit: parsedLimit,
         limitReset: reset || null,
         expiresAt: expires.trim() || null,
       });
@@ -384,9 +395,20 @@ function CreateKeyForm({
       setErr(null);
       setTestResult(null);
       try {
+        // Parse once and reject junk before it reaches the management API:
+        // Number('12.5.3') is NaN and JSON.stringify would serialise it as
+        // null instead of a number (issue #68).
+        let parsedLimit: number | undefined;
+        if (limit.trim()) {
+          parsedLimit = Number(limit);
+          if (!Number.isFinite(parsedLimit) || parsedLimit < 0) {
+            setErr('Limit must be a positive number');
+            return;
+          }
+        }
         const created = await management.createKey({
           label: label.trim() || undefined,
-          limit: limit.trim() ? Number(limit) : undefined,
+          limit: parsedLimit,
         });
         dispatch({ type: 'reveal', keyValue: created.key });
       } catch (e) {

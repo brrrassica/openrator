@@ -128,10 +128,14 @@ export class HttpClient {
       pending.catch(() => undefined);
       try {
         const res = await Promise.race([pending, timeout]);
+        // The same timer guards the body read: without racing it, a slow or
+        // trickling response would abort mid-parse and be swallowed below as
+        // an empty 2xx success instead of a retryable timeout (issue #69).
         let json: unknown;
         try {
-          json = await res.json();
-        } catch {
+          json = await Promise.race([res.json(), timeout]);
+        } catch (e) {
+          if (e instanceof OpenRouterNetworkError || isAbortError(e)) throw e;
           json = undefined;
         }
         if (res.status >= 200 && res.status < 300) {

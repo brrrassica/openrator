@@ -253,7 +253,10 @@ export default function HomePane({ engine, db, provider = 'all' }: Props) {
             style={{
               width: `${
                 summary.creditsTotal > 0
-                  ? Math.min(100, (summary.creditsRemaining / summary.creditsTotal) * 100)
+                  ? Math.max(
+                      0,
+                      Math.min(100, (summary.creditsRemaining / summary.creditsTotal) * 100),
+                    )
                   : 0
               }%`,
               ...styles.limitFill,
@@ -328,7 +331,10 @@ export default function HomePane({ engine, db, provider = 'all' }: Props) {
           <View style={[styles.limitTrack, { backgroundColor: t.border }]}>
             <View
               style={{
-                width: `${Math.min(100, (summary.limitRemaining / summary.limit) * 100)}%`,
+                width: `${Math.max(
+                  0,
+                  Math.min(100, (summary.limitRemaining / summary.limit) * 100),
+                )}%`,
                 ...styles.limitFill,
                 backgroundColor:
                   summary.limitRemaining / summary.limit < 0.1 ? t.danger : t.ok,
