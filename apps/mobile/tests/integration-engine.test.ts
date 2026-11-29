@@ -332,8 +332,9 @@ describe('engine E2E over real SQLite (M5.4)', () => {
     const engine = new SyncEngine(client, creds, db, {});
     await engine.refreshActivity();
     const rows = await getActivityRows(db);
-    const days = rows.map((r) => r.day).sort();
-    expect(days).toEqual([yesterday, yesterday, today].sort());
+    // Unique days present (3 rows: 2 on yesterday from both pages, 1 today).
+    const days = [...new Set(rows.map((r) => r.day))].sort();
+    expect(days).toEqual([yesterday, today].sort());
     expect(rows.filter((r) => r.day === yesterday)).toHaveLength(2);
     expect(rows.filter((r) => r.day === today)).toHaveLength(1);
   });
