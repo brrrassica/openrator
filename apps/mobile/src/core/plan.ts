@@ -53,14 +53,15 @@ export function buildPlanInfo(settings: Record<string, string | null>): PlanInfo
   const status = settings['account.plan_status'];
   if (!name && windows.length === 0) return null;
   const amountRaw = settings['account.plan_amount_usd'];
+  // Defend against corrupted/non-numeric stored settings: Number('abc') is
+  // NaN, which fmtUsd would render as $0 and mask the drift, so fall back to
+  // null ("unknown") like the window parsing above (issue #78).
+  const amount = amountRaw === null || amountRaw === undefined || amountRaw === '' ? null : Number(amountRaw);
   return {
     name: name || 'Subscription plan',
     status: status || 'active',
     renewsAt: settings['account.plan_renews_at'] || null,
-    amountUsd:
-      amountRaw === null || amountRaw === undefined || amountRaw === ''
-        ? null
-        : Number(amountRaw),
+    amountUsd: amount !== null && Number.isFinite(amount) ? amount : null,
     windows,
   };
 }
