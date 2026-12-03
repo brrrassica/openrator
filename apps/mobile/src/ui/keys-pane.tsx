@@ -275,7 +275,10 @@ function KeyEditor({
       // Parse once and reject junk before it reaches the management API:
       // Number('12.5.3') is NaN and JSON.stringify would serialise it as
       // null, silently clearing the limit server-side (issue #68).
-      let parsedLimit = 0;
+      // An empty field stays undefined so `limit` is omitted from the PATCH
+      // body, matching CreateKeyForm and the "empty = no limit" placeholder
+      // (issue #75).
+      let parsedLimit: number | undefined;
       if (limit.trim()) {
         parsedLimit = Number(limit);
         if (!Number.isFinite(parsedLimit) || parsedLimit < 0) {
@@ -292,6 +295,7 @@ function KeyEditor({
       await onDone();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
       setSaving(false);
     }
   };
