@@ -88,8 +88,15 @@ export function mapHttpError(
 
   let retryAfterMs: number | undefined;
   if (retryAfterHeader) {
-    const secs = Math.min(Number(retryAfterHeader), 60);
-    if (secs > 0) retryAfterMs = Math.round(secs * 1000);
+    // RFC 7231 allows delay-seconds or an HTTP-date; honor both (60 s cap).
+    const secs = Number(retryAfterHeader);
+    const ms =
+      Number.isFinite(secs) && secs > 0
+        ? secs * 1000
+        : Date.parse(retryAfterHeader) - Date.now();
+    if (Number.isFinite(ms) && ms > 0) {
+      retryAfterMs = Math.round(Math.min(ms, 60_000));
+    }
   }
 
   return new OpenRouterApiError({

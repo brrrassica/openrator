@@ -85,6 +85,8 @@ export class SyncEngine {
   private running = false;
   private listeners = new Set<() => void>();
   private readonly inFlight = new Set<Promise<unknown>>();
+  /** In-flight refresh per `(provider, source)` — dedupes concurrent refreshes. */
+  private readonly inFlightRefreshes = new Map<string, Promise<unknown>>();
 
   constructor(
     source: EngineSource,
@@ -201,9 +203,27 @@ export class SyncEngine {
     return work;
   }
 
+  /**
+   * Serialize refreshes per `(provider, source)`: when a refresh is already
+   * running for a source, return its in-flight promise instead of issuing a
+   * duplicate request. Prevents a slower, earlier-started snapshot from
+   * overwriting a newer one via `INSERT OR REPLACE` (stale out-of-order
+   * writes) and saves the extra request chain.
+   */
+  private serialize<T>(key: string, run: () => Promise<T>): Promise<T> {
+    const pending = this.inFlightRefreshes.get(key) as Promise<T> | undefined;
+    if (pending) return pending;
+    const work = this.track(run());
+    this.inFlightRefreshes.set(key, work);
+    void work.catch(() => undefined).then(() => {
+      if (this.inFlightRefreshes.get(key) === work) this.inFlightRefreshes.delete(key);
+    });
+    return work;
+  }
+
   /** Account + key windows + balance → keys row + settings. */
   async refreshCredits(provider: ProviderId = 'openrouter'): Promise<AccountSnapshot> {
-    return this.track(this.runRefreshCredits(provider));
+    return this.serialize(`credits:${provider}`, () => this.runRefreshCredits(provider));
   }
 
   private async runRefreshCredits(provider: ProviderId): Promise<AccountSnapshot> {
@@ -305,7 +325,7 @@ export class SyncEngine {
 
   /** No-op without a management credential or capability (spec §5.3). */
   async refreshActivity(provider: ProviderId = 'openrouter'): Promise<ActivityRow[] | null> {
-    return this.track(this.runRefreshActivity(provider));
+    return this.serialize(`activity:${provider}`, () => this.runRefreshActivity(provider));
   }
 
   private async runRefreshActivity(provider: ProviderId): Promise<ActivityRow[] | null> {
@@ -325,8 +345,11 @@ export class SyncEngine {
     }
     try {
       const today = fmtDay(new Date());
+      // Inclusive window of exactly ACTIVITY_WINDOW_DAYS days (the API
+      // exposes 30 days): `-(days - 1)` matches spend-summary's convention.
+      const fromDay = addDays(today, -(ACTIVITY_WINDOW_DAYS - 1));
       const usage = await adapter.getUsage!(credential, {
-        fromDay: addDays(today, -ACTIVITY_WINDOW_DAYS),
+        fromDay,
         toDay: today,
       });
       const rows: ActivityRow[] = usage.map((u) => ({
@@ -342,12 +365,13 @@ export class SyncEngine {
 
       await pruneActivityOlderThan(
         this.db,
-        addDays(today, -POLL.ACTIVITY_RETENTION_DAYS),
+        // Inclusive cutoff: keep exactly ACTIVITY_RETENTION_DAYS days.
+        addDays(today, -(POLL.ACTIVITY_RETENTION_DAYS - 1)),
         provider,
       );
       const keep = await getActivityRows(this.db, {
         provider,
-        fromDay: addDays(today, -ACTIVITY_WINDOW_DAYS),
+        fromDay,
       });
       // Provider-scoped replace drops rollups for days pruned out of activity.
       await replaceDailyRollups(this.db, computeDailyRollups(keep), provider);
@@ -355,7 +379,7 @@ export class SyncEngine {
       this.touch(provider, 'activity');
       const all = await getActivityRows(this.db, {
         provider,
-        fromDay: addDays(today, -ACTIVITY_WINDOW_DAYS),
+        fromDay,
         limit: 2000,
       });
       this.cb.onActivity?.(all);
@@ -368,7 +392,7 @@ export class SyncEngine {
   }
 
   async refreshProviders(provider: ProviderId = 'openrouter'): Promise<Provider[]> {
-    return this.track(this.runRefreshProviders(provider));
+    return this.serialize(`providers:${provider}`, () => this.runRefreshProviders(provider));
   }
 
   private async runRefreshProviders(provider: ProviderId): Promise<Provider[]> {
@@ -403,7 +427,7 @@ export class SyncEngine {
   }
 
   async refreshModels(provider: ProviderId = 'openrouter'): Promise<void> {
-    return this.track(this.runRefreshModels(provider));
+    return this.serialize(`models:${provider}`, () => this.runRefreshModels(provider));
   }
 
   private async runRefreshModels(provider: ProviderId): Promise<void> {
