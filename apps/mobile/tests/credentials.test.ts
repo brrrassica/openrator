@@ -138,6 +138,22 @@ describe('CredentialService — never logs, format-gated', () => {
     expect(await svc.isManagementFlag()).toBe(false);
   });
 
+  it('saveKey restores the previous management flag when the key write fails (issue #77)', async () => {
+    const svc = new CredentialService(
+      new FailingSetStore('provider.openrouter.key', 3),
+    );
+    // first save succeeds: flag write attempt 1, key write attempt 2
+    await svc.saveKey('sk-or-v1-abcdef-0123456789abcdefghij', true);
+    // second save fails on the key write (attempt 4), after overwriting the flag
+    await expect(
+      svc.saveKey('sk-or-v1-new-key-0123456789abcdef', false),
+    ).rejects.toThrow('keystore unavailable');
+    // the still-stored key keeps its management state (issue #77)
+    expect(await svc.getKey()).toBe('sk-or-v1-abcdef-0123456789abcdefghij');
+    expect(await svc.isManagementFlag()).toBe(true);
+    expect(await svc.isManagementKey()).toBe(true);
+  });
+
   it('clear rejects on delete failure but still attempts every namespaced key', async () => {
     const store = new FailingDeleteStore('provider.openrouter.key');
     const svc = new CredentialService(store);
