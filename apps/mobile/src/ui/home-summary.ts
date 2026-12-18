@@ -78,7 +78,9 @@ export function computeHomeSummary(inputs: HomeInputs): HomeSummary {
     .reduce((sum, r) => sum + r.spendUsd, 0);
 
   const weekStart = addDays(today, -6);
-  const weekRollups = rollups.filter((r) => r.day >= weekStart);
+  // Bounded like the sibling windows: future-dated rollup rows (the provider
+  // stores u.day unclamped) must not leak into the top-endpoints ranking.
+  const weekRollups = rollups.filter((r) => r.day >= weekStart && r.day <= today);
   const top: TopRow[] = topEndpoints(weekRollups, 6).map((t) => ({
     endpoint: t.endpoint,
     spendUsd: t.spendUsd,
