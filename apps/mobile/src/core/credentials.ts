@@ -53,11 +53,10 @@ export async function createSecureKeyValueStore(): Promise<KeyValueStore> {
   return {
     async get(key: string) {
       if (!impl) return null;
-      try {
-        return (await impl.getItemAsync(key)) ?? null;
-      } catch {
-        return null;
-      }
+      // Like `set`/`delete`, a read failure must surface: a caller cannot
+      // distinguish "key absent" from "storage unreadable" otherwise, and
+      // saveKey's rollback treats null as "no previous flag existed".
+      return (await impl.getItemAsync(key)) ?? null;
     },
     async set(key: string, value: string) {
       // WS2-7: never silently swallow a write failure — the caller must be
@@ -116,7 +115,10 @@ export class CredentialService {
     // write fails, roll the flag back so hasKey()/isManagementFlag() never
     // observe a credential stored with a stale or missing management flag.
     // Rollback restores the previous flag value (issue #77): a still-stored
-    // key must not silently lose its management state.
+    // key must not silently lose its management state. `get` now rethrows
+    // storage errors instead of returning null (issue: errors conflated with
+    // missing values), so `previousFlag === null` reliably means "no flag" —
+    // a failed rollback read can no longer trigger the destructive delete.
     const previousFlag = await this.store.get(flagName(provider));
     await this.store.set(flagName(provider), isManagement ? '1' : '0');
     try {
