@@ -58,6 +58,8 @@ export class OpenCodeGoAdapter implements ProviderAdapter {
   readonly id: ProviderId = 'opencode-go';
   readonly descriptor: ProviderDescriptor = getDescriptor('opencode-go');
   readonly capabilities: ProviderCapabilities;
+  /** Cached clients per key so calls share one HttpClient single-flight queue. */
+  private readonly clients = new Map<string, OpenCodeClient>();
 
   constructor(
     private readonly fixture: GoFixture = {},
@@ -81,13 +83,21 @@ export class OpenCodeGoAdapter implements ProviderAdapter {
 
   private clientFor(credential: ProviderCredential): OpenCodeClient {
     if (this.opts.client) return this.opts.client;
-    return new OpenCodeClient({
-      apiKey: credential.key,
-      baseUrl: this.opts.baseUrl ?? this.descriptor.baseUrl,
-      fetchFn: this.opts.fetchFn,
-      timeoutMs: this.opts.timeoutMs,
-      maxRetries: this.opts.maxRetries,
-    });
+    // Cache one client per key: OpenCodeClient owns a single-flight HttpClient
+    // queue, so a fresh client per call gives each request its own empty queue
+    // and bypasses the rate-limit serialization.
+    let client = this.clients.get(credential.key);
+    if (!client) {
+      client = new OpenCodeClient({
+        apiKey: credential.key,
+        baseUrl: this.opts.baseUrl ?? this.descriptor.baseUrl,
+        fetchFn: this.opts.fetchFn,
+        timeoutMs: this.opts.timeoutMs,
+        maxRetries: this.opts.maxRetries,
+      });
+      this.clients.set(credential.key, client);
+    }
+    return client;
   }
 
   async getAccount(credential: ProviderCredential): Promise<AccountSnapshot> {

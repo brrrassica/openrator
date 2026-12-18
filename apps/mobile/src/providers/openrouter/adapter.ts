@@ -41,6 +41,9 @@ export class OpenRouterAdapter implements ProviderAdapter {
   readonly descriptor: ProviderDescriptor = getDescriptor('openrouter');
   readonly capabilities: ProviderCapabilities = this.descriptor.capabilities;
   readonly management: ProviderManagement;
+  /** Cached clients, keyed by (key, management) so all calls share one
+   * HttpClient single-flight queue (issue: fresh clients bypassed it). */
+  private readonly clients = new Map<string, OpenRouterClient>();
 
   constructor(private readonly opts: OpenRouterAdapterOptions = {}) {
     this.management = {
@@ -60,22 +63,36 @@ export class OpenRouterAdapter implements ProviderAdapter {
 
   private client(credential: ProviderCredential, management = false): OpenRouterClient {
     if (this.opts.client) return this.opts.client;
-    const key = management
-      ? credential.managementKey || credential.key
-      : credential.key;
-    return new OpenRouterClient({
-      apiKey: key,
-      baseUrl: this.opts.baseUrl ?? this.descriptor.baseUrl,
-      fetchFn: this.opts.fetchFn,
-    });
+    // One client per (key, management) pair: OpenRouterClient owns a
+    // single-flight HttpClient queue ("one in-flight call per client"), so a
+    // fresh client per call would give each request its own empty queue and
+    // bypass the rate-limit serialization.
+    const apiKey = management ? credential.managementKey || credential.key : credential.key;
+    const cacheKey = `${management ? 'management' : 'primary'}:${apiKey}`;
+    let client = this.clients.get(cacheKey);
+    if (!client) {
+      client = new OpenRouterClient({
+        apiKey,
+        baseUrl: this.opts.baseUrl ?? this.descriptor.baseUrl,
+        fetchFn: this.opts.fetchFn,
+      });
+      this.clients.set(cacheKey, client);
+    }
+    return client;
   }
 
   private rawClient(rawKey: string): OpenRouterClient {
-    return new OpenRouterClient({
-      apiKey: rawKey,
-      baseUrl: this.opts.baseUrl ?? this.descriptor.baseUrl,
-      fetchFn: this.opts.fetchFn,
-    });
+    const cacheKey = `raw:${rawKey}`;
+    let client = this.clients.get(cacheKey);
+    if (!client) {
+      client = new OpenRouterClient({
+        apiKey: rawKey,
+        baseUrl: this.opts.baseUrl ?? this.descriptor.baseUrl,
+        fetchFn: this.opts.fetchFn,
+      });
+      this.clients.set(cacheKey, client);
+    }
+    return client;
   }
 
   private async managementClient(): Promise<OpenRouterClient> {
