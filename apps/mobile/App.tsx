@@ -189,7 +189,23 @@ function Inner() {
             setStage('onboarding');
             return;
           }
-          const next = await makeEngine(ctx.creds, ctx.db, setNote);
+          let next;
+          try {
+            next = await makeEngine(ctx.creds, ctx.db, setNote);
+          } catch (e) {
+            // If building the replacement fails after the old engine was
+            // stopped, sync would stay dead while the UI looks ready. Restore
+            // the old engine (or a fresh one) so background sync resumes,
+            // then surface the original error to the caller.
+            try {
+              const fallback = current ?? (await makeEngine(ctx.creds, ctx.db, setNote));
+              installEngine(fallback);
+              fallback.start(true);
+            } catch {
+              // Nothing else we can do; the original error is the useful one.
+            }
+            throw e;
+          }
           installEngine(next);
           next.start(true);
           void next.refreshAll();
