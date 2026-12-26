@@ -58,7 +58,14 @@ function asRecord(raw: unknown): Record<string, unknown> {
 function pickList(raw: unknown): Record<string, unknown>[] {
   if (!raw || typeof raw !== 'object') return [];
   const data = (raw as { data?: unknown }).data;
-  return Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+  if (!Array.isArray(data)) return [];
+  // A single nullish/non-object element must not fail the whole request
+  // (mapAs → Object.entries(null) throws); skip it like asRecord does for
+  // record responses (issue #98).
+  return data.filter(
+    (x): x is Record<string, unknown> =>
+      !!x && typeof x === 'object' && !Array.isArray(x),
+  );
 }
 
 /** Picks snake_case keys from `src` into a camelCase object. */
