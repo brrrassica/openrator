@@ -131,17 +131,26 @@ export class HttpClient {
         // The same timer guards the body read: without racing it, a slow or
         // trickling response would abort mid-parse and be swallowed below as
         // an empty 2xx success instead of a retryable timeout (issue #69).
+        const emptyBody =
+          res.status === 204 || res.headers.get('content-length') === '0';
         let json: unknown;
-        try {
-          json = await Promise.race([res.json(), timeout]);
-        } catch (e) {
-          if (e instanceof OpenRouterNetworkError || isAbortError(e)) throw e;
-          json = undefined;
+        if (!emptyBody) {
+          try {
+            json = await Promise.race([res.json(), timeout]);
+          } catch (e) {
+            if (e instanceof OpenRouterNetworkError || isAbortError(e)) throw e;
+            // A 2xx status is not a promise of a *valid* JSON body: a
+            // truncated body or an HTML proxy/error page served with status
+            // 200 must surface as an error, not a fabricated empty success
+            // (issue #96). Only a genuinely missing body (204, empty) is
+            // normalized below.
+            throw e instanceof Error ? e : new Error(String(e));
+          }
         }
         if (res.status >= 200 && res.status < 300) {
-          // A 2xx is not a promise of a JSON body (204s, edge-proxy pages).
-          // Normalize a missing/null body to `{}` so typed callers always have
-          // a response record to read instead of dereferencing `undefined`.
+          // A missing/null body is still normalized to `{}` so typed callers
+          // always have a response record to read instead of dereferencing
+          // `undefined`.
           return (json ?? {}) as T;
         }
         const err = mapHttpError(res.status, json, res.headers.get('Retry-After'));

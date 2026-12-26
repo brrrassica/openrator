@@ -127,10 +127,11 @@ describe('OpenRouterClient', () => {
     expect(page.data[0].requests).toBe(3);
   });
 
-  it('getActivity treats a 2xx without a JSON body as an empty page', async () => {
+  it('getActivity treats a genuinely absent 2xx body as an empty page', async () => {
+    // 204 / zero content-length = no body at all; still normalized to {}.
     const { client } = makeClient(async () => ({
-      status: 200,
-      headers: { get: () => null },
+      status: 204,
+      headers: { get: () => '0' },
       json: async () => {
         throw new Error('no body');
       },
@@ -145,6 +146,21 @@ describe('OpenRouterClient', () => {
       totalCount: undefined,
       links: { next: null },
     });
+  });
+
+  it('getActivity rejects a 200 whose body cannot be parsed instead of faking an empty page', async () => {
+    // Truncated JSON / HTML proxy page served with status 200: must surface,
+    // not render as a plausible zeroed snapshot (issue #96).
+    const { client } = makeClient(async () => ({
+      status: 200,
+      headers: { get: () => null },
+      json: async () => {
+        throw new SyntaxError('Unexpected token < in JSON');
+      },
+    }));
+    await expect(client.getActivity({ date: '2026-10-04' })).rejects.toThrow(
+      'Unexpected token < in JSON',
+    );
   });
 
   it('listModelsUser treats a 2xx without a JSON body as an empty page', async () => {
