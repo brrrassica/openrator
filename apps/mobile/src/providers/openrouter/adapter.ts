@@ -163,6 +163,12 @@ export class OpenRouterAdapter implements ProviderAdapter {
     range: UsageRange,
   ): Promise<UsageRecord[]> {
     const client = this.client(credential, true);
+    // Finite guard like sync/rollups.ts: `Number("n/a")` is NaN, and
+    // Math.max/Math.round propagate it into rows, rollup sums and charts.
+    const num = (v: unknown): number => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    };
     const out: UsageRecord[] = [];
     for (let day = range.fromDay; day <= range.toDay; day = addDays(day, 1)) {
       const page = await client.getActivityAll({ date: day });
@@ -174,9 +180,9 @@ export class OpenRouterAdapter implements ProviderAdapter {
           day: rec.date,
           endpoint: rec.endpoint && rec.endpoint.length ? rec.endpoint : 'unknown',
           apiKeyHash: String(rec.apiKeyHash ?? ''),
-          requests: Math.max(0, Math.round(Number(rec.requests ?? 0))),
-          spendUsd: Math.max(0, Number(rec.spendUsd ?? rec.spend_usd ?? 0)),
-          tokens: Math.max(0, Math.round(Number(rec.tokens ?? 0))),
+          requests: Math.max(0, Math.round(num(rec.requests ?? 0))),
+          spendUsd: Math.max(0, num(rec.spendUsd ?? rec.spend_usd ?? 0)),
+          tokens: Math.max(0, Math.round(num(rec.tokens ?? 0))),
         });
       }
       if (day === range.toDay) break;
