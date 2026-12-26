@@ -100,6 +100,11 @@ export default function KeysPane({ engine, db, provider = 'openrouter', onSignOu
     try {
       await engine.refreshCredits(target);
       await load();
+    } catch (e) {
+      // refreshCredits rethrows provider failures; without this catch the
+      // rejection escaped the `void onRefresh()` call site unhandled and the
+      // pane silently showed stale data instead of the failure.
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setRefreshing(false);
     }
