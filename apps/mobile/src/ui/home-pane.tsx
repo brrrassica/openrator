@@ -69,7 +69,8 @@ export default function HomePane({ engine, db, provider = 'all' }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(true);
 
-  const load = useCallback(async () => {
+  /** Optional per-invocation cancel check; default keeps the mount guard. */
+  const load = useCallback(async (isCancelled: () => boolean = () => !mounted.current) => {
     try {
       const scopeIds = engine.getProviders();
       const ids: ProviderId[] = provider === 'all' ? scopeIds : [provider];
@@ -137,7 +138,7 @@ export default function HomePane({ engine, db, provider = 'all' }: Props) {
       const today = new Date().toISOString().slice(0, 10);
       const totals = sumCredits(credits);
       const creditsKnown = credits.some((c) => c.total !== undefined);
-      if (mounted.current) {
+      if (!isCancelled()) {
         setData({
           key,
           rollups,
@@ -155,11 +156,15 @@ export default function HomePane({ engine, db, provider = 'all' }: Props) {
   }, [db, engine, provider]);
 
   useEffect(() => {
-    mounted.current = true;
-    void load();
-    const unsub = engine.subscribe(() => void load());
+    // Per-invocation guard (issue: stale scope data overwrote Home): the
+    // shared mounted ref could not tell an in-flight load from the previous
+    // provider apart — cleanup set it false but the new effect immediately
+    // set it back true, letting the old scope's slow read win.
+    let cancelled = false;
+    void load(() => cancelled);
+    const unsub = engine.subscribe(() => void load(() => cancelled));
     return () => {
-      mounted.current = false;
+      cancelled = true;
       unsub();
     };
   }, [engine, load]);
