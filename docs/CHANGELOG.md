@@ -2,6 +2,55 @@
 
 ![OpenRator v0.2 release banner](assets/release-banner.png)
 
+## [0.2.3] — 2026-12-26 — Correctness hardening (source-only)
+
+### Fixed
+- Persisted key fingerprints no longer embed the first 7 raw key characters.
+  For OpenRouter keys that slice is the public `sk-or-v` prefix, but OpenCode
+  Zen keys have no fixed prefix, so 7 secret characters were written to the
+  unencrypted SQLite keys table. `shortHash()` now persists only the digest
+  (#91).
+- `HttpClient.request()` coerced any 2xx body-read failure into a fake empty
+  success, so a truncated JSON body or an HTML proxy page served with status
+  200 rendered as a plausible zeroed snapshot. Only a genuinely absent body
+  (204 / zero content-length) is normalized now; parse failures propagate
+  through the retry path and surface as errors (#96).
+- `OpenRouterAdapter.client()` (and the OpenCode Go adapter) built a fresh
+  client — and therefore a fresh `HttpClient` single-flight queue — on every
+  call, bypassing the documented one-in-flight-per-client rate-limit
+  serialization. Clients are now cached per (key, management) pair on the
+  adapter (#92).
+- secure-store `get()` swallowed storage errors as `null`, conflating "key
+  absent" with "read failed"; `saveKey()`'s rollback could then delete an
+  existing management flag after a transient read error plus a failed key
+  write. `get()` now rethrows; `null` reliably means the value is missing
+  (#93).
+- `rebuild()` in `App.tsx` stopped the current `SyncEngine` before building
+  the replacement; if `makeEngine` threw, background sync stayed dead while
+  the UI looked ready. On failure the old engine is restarted (or a fresh one
+  installed) before rethrowing (#94).
+- The "Top endpoints (7d)" ranking filtered rollups with only a lower bound,
+  letting future-dated rows inflate the ranking; the window is now bounded at
+  `today` like the sibling spend windows (#95).
+- OpenRouter activity normalization produced `NaN` for non-numeric API values
+  (`Number("n/a")`), which flowed into rows, rollup sums and charts; the
+  fields now go through the same finite guard used in `sync/rollups.ts` (#97).
+- A single `null` element in any list response failed the whole request with
+  `TypeError: Cannot convert undefined or null to object`; `pickList` now
+  skips non-object entries like `asRecord` does for record responses (#98).
+- Home's load effect used a shared `mounted` ref that passed right after a
+  provider-scope switch, letting an in-flight load from the previous scope
+  overwrite the new scope's data; the guard is now per-invocation (#99).
+- The keys pane's pull-to-refresh rejections escaped unhandled (no user-visible
+  error); failures now set the pane's error state (#100).
+
+Also since [0.2.2]: `saveKey()` restores the previous management flag when the
+key write fails (#77), and Dependabot runs weekly.
+
+### Changed
+- Version bump to `0.2.3` (versionCode 6) across `package.json`, `app.json`,
+  `docs/release.json`, and the OpenCode client `User-Agent`.
+
 ## [0.2.2] — 2026-11-03 — Report accuracy fixes (source-only)
 
 ### Fixed

@@ -12,7 +12,7 @@ Column key: 🟢 = automated evidence complete · 🟡 = automated part passes, 
 | 4 | Provider toggle writes provider.ignore, reads back; UI rollback on failure | pass | pending | 🟡 | routing write/read-back/rollback verified on the serialized preset body; live OpenRouter read-back needs a device |
 | 5 | Key edit/revoke works and reflects on dashboard immediately | pass | pending | 🟡 | list/patch/delete/create wire contracts + reveal invariant verified; dashboard reflection needs a management key on a device |
 | 6 | No credential leaves the device except TLS to openrouter.ai | pass | n/a | 🟢 | transport header/body audit + persisted-field audit; also covered by tests/secrets-guard.test.ts in CI |
-| 7 | Builds via Expo, installs on Android 12+ without crash | pass | pending | 🟡 | source-only v0.2.2 tag: manifests (package/app/eas), versionCode 5, and CHANGELOG agree; APK build + sideload + soak remain device-only |
+| 7 | Builds via Expo, installs on Android 12+ without crash | pass | pending | 🟡 | source-only v0.2.3 tag: manifests (package/app/eas), versionCode 6, and CHANGELOG agree; APK build + sideload + soak remain device-only |
 
 ### Automated sub-checks
 
@@ -65,9 +65,9 @@ Column key: 🟢 = automated evidence complete · 🟡 = automated part passes, 
 
 **7. Builds via Expo, installs on Android 12+ without crash**
 
-- ✅ package.json and app.json versions agree — 0.2.2 / 0.2.2 / release 0.2.2
-- ✅ release version is semver — 0.2.2
-- ✅ android versionCode is a positive integer and matches the release record — 5 / release 5
+- ✅ package.json and app.json versions agree — 0.2.3 / 0.2.3 / release 0.2.3
+- ✅ release version is semver — 0.2.3
+- ✅ android versionCode is a positive integer and matches the release record — 6 / release 6
 - ✅ EAS production profile builds an internal APK — production/apk/internal
-- ✅ CHANGELOG records the released version — ## [0.2.2]
+- ✅ CHANGELOG records the released version — ## [0.2.3]
 - ✅ source-only release records no fabricated APK identity — APK identity pending build
