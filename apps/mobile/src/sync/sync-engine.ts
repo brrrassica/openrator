@@ -9,6 +9,7 @@
 import { ACTIVITY_WINDOW_DAYS, POLL } from '../core/config';
 import { OpenRouterClient } from '../core/client';
 import { CredentialService } from '../core/credentials';
+import { OpenRouterApiError } from '../core/errors';
 import {
   PLAN_SETTING_PREFIX,
   planInfoSettingEntries,
@@ -17,6 +18,7 @@ import {
 import { addDays, computeDailyRollups, fmtDay } from './rollups';
 import { SqlDb } from '../store/db';
 import {
+  clearAllData,
   deleteProviderSettings,
   getActivityRows,
   pruneActivityOlderThan,
@@ -226,6 +228,31 @@ export class SyncEngine {
     return this.serialize(`credits:${provider}`, () => this.runRefreshCredits(provider));
   }
 
+  /**
+   * After a key was revoked server-side (Keys pane), verify the stored
+   * credential still authenticates; on 401 drop the credential, its data and
+   * the adapter — like Accounts → remove does — so the engine stops polling
+   * with a dead key and the UI stops showing the revoked key's usage.
+   * Non-auth failures (offline, 5xx) keep everything as-is.
+   */
+  async purgeIfRevoked(provider: ProviderId = 'openrouter'): Promise<boolean> {
+    const adapter = this.adapters.get(provider);
+    if (!adapter) return false;
+    const credential = await this.credential(provider);
+    if (!credential) return false;
+    try {
+      await adapter.testCredential(credential.key);
+      return false; // still valid — the revoked key was a different one
+    } catch (e) {
+      if (!(e instanceof OpenRouterApiError) || e.status !== 401) throw e;
+      await this.creds.clearProvider(provider);
+      await clearAllData(this.db, provider);
+      this.adapters.delete(provider);
+      this.statuses.delete(provider);
+      return true;
+    }
+  }
+
   private async runRefreshCredits(provider: ProviderId): Promise<AccountSnapshot> {
     const adapter = this.requireAdapter(provider);
     try {
@@ -234,6 +261,16 @@ export class SyncEngine {
       const snapshot = await adapter.getAccount(credential);
       // A user-entered onboarding label wins over the provider's key label.
       const localLabel = await this.creds.getLabel(provider);
+
+      // Reconcile the secure-store management flag with the server's answer:
+      // the Accounts "add provider" form inherits the previous key's flag on
+      // rotation, and nothing else repairs it — a stale '1' polls management
+      // endpoints with a standard key (403 loops), a stale '0' permanently
+      // locks analytics/key management.
+      const storedFlag = await this.creds.isManagementFlag(provider);
+      if (storedFlag !== snapshot.isManagement) {
+        await this.creds.setManagementFlag(snapshot.isManagement, provider);
+      }
 
       await upsertKeyRow(this.db, {
         provider,

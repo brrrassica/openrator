@@ -124,12 +124,28 @@ export class CredentialService {
     try {
       await this.store.set(keyName(provider), trimmed);
     } catch (e) {
+      let rollbackError: unknown;
       if (previousFlag === null) {
-        await this.store.delete(flagName(provider)).catch(() => undefined);
+        try {
+          await this.store.delete(flagName(provider));
+        } catch (re) {
+          rollbackError = re;
+        }
       } else {
-        await this.store
-          .set(flagName(provider), previousFlag)
-          .catch(() => undefined);
+        try {
+          await this.store.set(flagName(provider), previousFlag);
+        } catch (re) {
+          rollbackError = re;
+        }
+      }
+      // A failed rollback leaves the stored key with the NEW flag value —
+      // never rethrow silently: the caller and user must know the flag may be
+      // out of sync (the next credits refresh reconciles it against the API).
+      if (rollbackError !== undefined) {
+        const detail = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+        throw new Error(
+          `${e instanceof Error ? e.message : String(e)} (warning: restoring the previous management flag also failed: ${detail})`,
+        );
       }
       throw e;
     }
@@ -150,6 +166,15 @@ export class CredentialService {
    */
   async isManagementFlag(provider: ProviderId = 'openrouter'): Promise<boolean> {
     return (await this.store.get(flagName(provider))) === '1';
+  }
+
+  /**
+   * Write the persisted flag directly. Used by the sync engine to reconcile
+   * the stored flag with the server's isManagementKey answer after a key
+   * rotation (the Accounts add-provider form inherits the previous flag).
+   */
+  async setManagementFlag(isManagement: boolean, provider: ProviderId = 'openrouter'): Promise<void> {
+    await this.store.set(flagName(provider), isManagement ? '1' : '0');
   }
 
   /** Highest-confidence management flag: management key or persisted toggle. */
