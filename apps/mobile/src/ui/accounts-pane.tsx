@@ -205,9 +205,15 @@ export default function AccountsPane({
       await load();
       await onAccountsChanged?.();
     } catch (e) {
-      // The engine may already be stopped when a teardown step throws; keep
-      // background sync for the remaining providers alive.
-      engine.start(true);
+      // Do not `engine.start(true)` on the closed-over engine: onAccountsChanged
+      // (App.rebuild) may already have stopped/replaced it, so starting the
+      // stale object here would double-poll. Ask App to rebuild a fresh
+      // engine instead; if that also fails the error surfaces below.
+      try {
+        await onAccountsChanged?.();
+      } catch {
+        // surfaced with the original error
+      }
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       busyRef.current = false;

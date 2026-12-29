@@ -224,15 +224,20 @@ function Inner() {
         onSignOut={async () => {
           await engine.stop();
           try {
-            await ctx.creds.clear();
+            // Data first: creds.clear() attempts every provider and throws
+            // after partial deletes — wiping the DB first keeps the two
+            // stores consistent if either step fails.
             await clearAllData(ctx.db);
-            await setSetting(ctx.db, 'credential.key_hash', '');
-            await setSetting(ctx.db, 'credential.key_prefix', '');
+            await ctx.creds.clear();
+            // clearAllData preserves credential.* rows (only readers are the
+            // label fallbacks); delete them instead of writing '' residue.
+            await ctx.db.runAsync("DELETE FROM settings WHERE key LIKE 'credential.%'");
           } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
-            // Stay on the current screen with the failure visible, and keep
-            // background sync alive if the teardown did not finish.
-            engine.start(true);
+            // Stay on the current screen with the failure visible. Do not
+            // restart the old engine here: its adapters pre-date the partial
+            // wipe, so App rebuilds a fresh engine via the accounts pane
+            // instead of double-polling with a stale one.
             setNote(message);
             throw e;
           }
