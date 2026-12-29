@@ -72,42 +72,6 @@ key write fails (#77), and Dependabot runs weekly.
 - Version bump to `0.2.2` (versionCode 5) across `package.json`, `app.json`,
   `docs/release.json`, and the OpenCode client `User-Agent`.
 
-## [0.2.0] — 2026-10-31 — QA & release gates (source-only)
-
-### Added
-- **M5.5** Acceptance criterion 7 is now a real gate: [`src/qa/acceptance.ts`](../apps/mobile/src/qa/acceptance.ts:409)
-  checks package/app versions, `versionCode`, the EAS production APK profile,
-  the CHANGELOG entry, the APK build id/commit/SHA-256, and the release record.
-  Negative tests prove each mismatch fails closed (the old assertions were
-  hardcoded `ok: true`).
-- **M5.6** Executable release-readiness gate: [`src/qa/release.ts`](../apps/mobile/src/qa/release.ts:1)
-  + `npm run release:check` (CI on GitHub and Gitea) validates
-  [`docs/release.json`](release.json), the manifests, the tag, and rejects
-  duplicate JSON keys.
-- **M5.4** Device-run evidence pipeline: [`src/qa/device-run.ts`](../apps/mobile/src/qa/device-run.ts:1)
-  + `npm run evidence:init` validates two devices, cold/warm/selector budgets,
-  a ≥ 72 h crash-free soak, per-criterion evidence, and release identity, then
-  renders `docs/04-device-evidence-<date>.md`. `docs/device-run.example.json`
-  documents the schema and is rejected as evidence.
-- Device-evidence strict validation now also rejects placeholder run metadata
-  (`Date`, `Tester`, APK identity, commit) and an unconfirmed acceptance-report
-  row.
-- 27 new tests (`release.test.ts`, `device-run.test.ts`) plus criterion-7
-  regression tests; suite now 222 tests, tsc and both CI backends green.
-
-### Fixed
-- `apps/mobile/app.json` had duplicate `splash` and `android.package` keys. The
-  last `package` value (`com.anonymous.openrator`) silently overrode the
-  intended `ai.openrator.app`. Duplicates removed; the new gate catches any
-  recurrence.
-- Restored the F-Droid app id `tech.alatcerdas.openrator` (v0.2.0 had reverted
-  to `ai.openrator.app`, which blocked upgrades from v0.1.1).
-- Removed the unsupported top-level `splash` and `notification` app-config
-  properties so `expo prebuild` can generate the Android project on SDK 57.
-- EAS production builds now pin Node `22.14.0` and the
-  `ubuntu-24.04-jdk-17-ndk-r27b` image, and use `appVersionSource: "local"` so
-  the tag's `versionCode` (3) is the versionCode embedded in the APK.
-
 ## [0.2.1] — 2026-11-01 — OpenCode Go live sync
 
 ### Added
@@ -157,6 +121,42 @@ key write fails (#77), and Dependabot runs weekly.
   for Go now records only the optional monthly dollar amount; percentages sync
   from the API. Tests cover URL/auth headers, window mapping, clamping,
   `rate-limited`, defensive parsing, and 401 propagation.
+
+## [0.2.0] — 2026-10-31 — QA & release gates (source-only)
+
+### Added
+- **M5.5** Acceptance criterion 7 is now a real gate: [`src/qa/acceptance.ts`](../apps/mobile/src/qa/acceptance.ts:409)
+  checks package/app versions, `versionCode`, the EAS production APK profile,
+  the CHANGELOG entry, the APK build id/commit/SHA-256, and the release record.
+  Negative tests prove each mismatch fails closed (the old assertions were
+  hardcoded `ok: true`).
+- **M5.6** Executable release-readiness gate: [`src/qa/release.ts`](../apps/mobile/src/qa/release.ts:1)
+  + `npm run release:check` (CI on GitHub and Gitea) validates
+  [`docs/release.json`](release.json), the manifests, the tag, and rejects
+  duplicate JSON keys.
+- **M5.4** Device-run evidence pipeline: [`src/qa/device-run.ts`](../apps/mobile/src/qa/device-run.ts:1)
+  + `npm run evidence:init` validates two devices, cold/warm/selector budgets,
+  a ≥ 72 h crash-free soak, per-criterion evidence, and release identity, then
+  renders `docs/04-device-evidence-<date>.md`. `docs/device-run.example.json`
+  documents the schema and is rejected as evidence.
+- Device-evidence strict validation now also rejects placeholder run metadata
+  (`Date`, `Tester`, APK identity, commit) and an unconfirmed acceptance-report
+  row.
+- 27 new tests (`release.test.ts`, `device-run.test.ts`) plus criterion-7
+  regression tests; suite now 222 tests, tsc and both CI backends green.
+
+### Fixed
+- `apps/mobile/app.json` had duplicate `splash` and `android.package` keys. The
+  last `package` value (`com.anonymous.openrator`) silently overrode the
+  intended `ai.openrator.app`. Duplicates removed; the new gate catches any
+  recurrence.
+- Restored the F-Droid app id `tech.alatcerdas.openrator` (v0.2.0 had reverted
+  to `ai.openrator.app`, which blocked upgrades from v0.1.1).
+- Removed the unsupported top-level `splash` and `notification` app-config
+  properties so `expo prebuild` can generate the Android project on SDK 57.
+- EAS production builds now pin Node `22.14.0` and the
+  `ubuntu-24.04-jdk-17-ndk-r27b` image, and use `appVersionSource: "local"` so
+  the tag's `versionCode` (3) is the versionCode embedded in the APK.
 
 ## [Unreleased] — M7 multi-provider core (v0.2)
 

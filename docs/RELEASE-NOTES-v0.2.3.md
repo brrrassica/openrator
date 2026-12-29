@@ -8,7 +8,8 @@
 
 ## What changed
 
-Ten correctness fixes landed since [v0.2.2](RELEASE-NOTES-v0.2.1.md), all
+Ten correctness fixes landed since v0.2.2 (whose entry is in the
+[CHANGELOG](CHANGELOG.md)), all
 covered by regression tests (273 tests at release). Highlights:
 
 ### Secret hygiene
