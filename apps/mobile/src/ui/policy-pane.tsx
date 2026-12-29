@@ -50,50 +50,65 @@ export default function PolicyPane({ engine, db, provider = 'openrouter' }: Prop
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(true);
 
-  const loadProviders = useCallback(async () => {
-    try {
-      const list = await listProvidersFromDb(db, target);
-      if (mounted.current) setProviders(list);
-    } catch {
-      // offline-safe
-    }
-  }, [db, target]);
+  // Per-invocation cancel check (same fix as home-pane: the shared mounted
+  // ref could not tell an in-flight load from the previous provider scope
+  // apart); default keeps the mount guard for write-completion paths.
+  const loadProviders = useCallback(
+    async (isCancelled: () => boolean = () => !mounted.current) => {
+      try {
+        const list = await listProvidersFromDb(db, target);
+        if (!isCancelled()) setProviders(list);
+      } catch {
+        // offline-safe
+      }
+    },
+    [db, target],
+  );
 
-  const loadPresets = useCallback(async () => {
-    try {
-      const list = await engine.management.listPresets();
-      const saved = await getSetting(db, SELECTED_SETTING);
-      const wanted =
-        list.find((p) => p.slug === saved) ?? list.find((p) => p.status !== 'archived') ?? null;
-      if (mounted.current) {
+  const loadPresets = useCallback(
+    async (isCancelled: () => boolean = () => !mounted.current) => {
+      try {
+        const list = await engine.management.listPresets();
+        const saved = await getSetting(db, SELECTED_SETTING);
+        const wanted =
+          list.find((p) => p.slug === saved) ?? list.find((p) => p.status !== 'archived') ?? null;
+        if (isCancelled()) return;
         setPresets(list);
         if (wanted) {
           setSelected(wanted);
-          void setSetting(db, SELECTED_SETTING, wanted.slug);
+          void setSetting(db, SELECTED_SETTING, wanted.slug).catch(() => undefined);
         } else {
           setSelected(null);
         }
+      } catch (e) {
+        if (!isCancelled()) setError(e instanceof Error ? e.message : String(e));
       }
-    } catch (e) {
-      if (mounted.current) setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [engine, db]);
+    },
+    [engine, db],
+  );
 
   useEffect(() => {
-    mounted.current = true;
-    void loadPresets();
-    void loadProviders();
-    void getSetting(db, 'models_user_count').then((n) => {
-      if (mounted.current && n) setModelsCount(Number(n));
-    });
+    let cancelled = false;
+    void loadPresets(() => cancelled);
+    void loadProviders(() => cancelled);
+    void getSetting(db, 'models_user_count')
+      .then((n) => {
+        if (!cancelled && n) setModelsCount(Number(n));
+      })
+      .catch(() => undefined);
     const unsub = engine.subscribe(() => {
-      void loadProviders();
-      void getSetting(db, 'models_user_count').then((n) => {
-        if (mounted.current && n) setModelsCount(Number(n));
-      });
+      void loadProviders(() => cancelled);
+      // Presets are server state too: without this the list and its version
+      // label drift behind until the user pull-refreshes.
+      void loadPresets(() => cancelled);
+      void getSetting(db, 'models_user_count')
+        .then((n) => {
+          if (!cancelled && n) setModelsCount(Number(n));
+        })
+        .catch(() => undefined);
     });
     return () => {
-      mounted.current = false;
+      cancelled = true;
       unsub();
     };
   }, [engine, db, loadPresets, loadProviders]);
@@ -106,6 +121,12 @@ export default function PolicyPane({ engine, db, provider = 'openrouter' }: Prop
       await engine.refreshModels(target);
       await loadPresets();
       await loadProviders();
+    } catch (e) {
+      // refreshProviders/refreshModels rethrow provider failures; without
+      // this catch the rejection escaped the `void onRefresh()` call site
+      // unhandled and the pane silently kept the stale list (same class as
+      // the keys-pane fix).
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setRefreshing(false);
     }
@@ -211,7 +232,7 @@ export default function PolicyPane({ engine, db, provider = 'openrouter' }: Prop
             <Text style={{ color: t.subtext, fontSize: 13, lineHeight: 19 }}>
               No presets found. Create one on the OpenRouter dashboard — OpenRator edits it here, live.
             </Text>
-            <Pressable hitSlop={12} onPress={() => void Linking.openURL(DASHBOARD_PRESETS_URL)}>
+            <Pressable hitSlop={12} onPress={() => void Linking.openURL(DASHBOARD_PRESETS_URL).catch(() => undefined)}>
               <Text style={{ color: t.accent, fontSize: 12, fontWeight: '700', marginTop: 6 }}>
                 open dashboard presets ↗
               </Text>
@@ -224,11 +245,12 @@ export default function PolicyPane({ engine, db, provider = 'openrouter' }: Prop
               return (
                 <Pressable
                   key={p.slug}
-                  style={[styles.chip, { borderColor: active ? t.accent : t.border }]}
+                  style={[styles.chip, { borderColor: active ? t.accent : t.border, opacity: busy ? 0.6 : 1 }]}
+                  disabled={busy}
                   onPress={() => {
                     setSelected(p);
                     setNotice(null);
-                    void setSetting(db, SELECTED_SETTING, p.slug);
+                    void setSetting(db, SELECTED_SETTING, p.slug).catch(() => undefined);
                   }}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: active }}
@@ -296,7 +318,7 @@ export default function PolicyPane({ engine, db, provider = 'openrouter' }: Prop
           {'\n'}
           Routing favourites, ignore-lists and privacy are managed globally on the dashboard.
         </Text>
-        <Pressable hitSlop={12} onPress={() => void Linking.openURL(PREFERENCES_URL)}>
+        <Pressable hitSlop={12} onPress={() => void Linking.openURL(PREFERENCES_URL).catch(() => undefined)}>
           <Text style={{ color: t.accent, fontSize: 12, fontWeight: '700', marginTop: 6 }}>
             manage globally ↗
           </Text>

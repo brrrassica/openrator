@@ -34,23 +34,23 @@ export default function CatalogPane({ engine, db, provider = 'all' }: Props) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'name' | 'regions'>('name');
   const [refreshing, setRefreshing] = useState(false);
-  const mounted = useRef(true);
+  const [error, setError] = useState<string | null>(null);  const mounted = useRef(true);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isCancelled: () => boolean = () => !mounted.current) => {
     try {
       const list = await listProvidersFromDb(db, provider === 'all' ? undefined : provider);
-      if (mounted.current) setProviders(list);
+      if (!isCancelled()) setProviders(list);
     } catch {
       // offline-safe
     }
   }, [db, provider]);
 
   useEffect(() => {
-    mounted.current = true;
-    void load();
-    const unsub = engine.subscribe(() => void load());
+    let cancelled = false;
+    void load(() => cancelled);
+    const unsub = engine.subscribe(() => void load(() => cancelled));
     return () => {
-      mounted.current = false;
+      cancelled = true;
       unsub();
     };
   }, [engine, load]);
@@ -58,9 +58,15 @@ export default function CatalogPane({ engine, db, provider = 'all' }: Props) {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
+      // Scoped refreshes rethrow provider failures (refreshAll settles
+      // internally); without a catch the rejection escaped the
+      // `void onRefresh()` call site unhandled and the stale banner stayed
+      // with no feedback about the failing resync.
       if (provider !== 'all') await engine.refreshProviders(provider);
       else await engine.refreshAll();
       await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setRefreshing(false);
     }
@@ -92,6 +98,11 @@ export default function CatalogPane({ engine, db, provider = 'all' }: Props) {
         <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={t.accent} />
       }
     >
+      {error ? (
+        <View style={[styles.notice, { backgroundColor: t.warn + '22', borderColor: t.warn + '44' }]}>
+          <Text style={{ color: t.warn, fontSize: 12 }}>{error}</Text>
+        </View>
+      ) : null}
       {stale ? (
         <View style={[styles.notice, { backgroundColor: t.warn + '22', borderColor: t.warn + '44' }]}>
           <Text style={{ color: t.warn, fontSize: 12 }}>Snapshot stale — pull down to resync</Text>
@@ -135,7 +146,7 @@ export default function CatalogPane({ engine, db, provider = 'all' }: Props) {
             <View style={styles.rowHeader}>
               <Text style={{ color: t.text, fontSize: 14, fontWeight: '700', flex: 1 }}>{p.name}</Text>
               {p.statusPageUrl ? (
-                <Pressable hitSlop={12} onPress={() => void Linking.openURL(p.statusPageUrl as string)}>
+                <Pressable hitSlop={12} onPress={() => void Linking.openURL(p.statusPageUrl as string).catch(() => undefined)}>
                   <Text style={{ color: t.accent, fontSize: 11 }}>status ↗</Text>
                 </Pressable>
               ) : null}
