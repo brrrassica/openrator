@@ -152,6 +152,17 @@ export class OpenRouterClient {
     return this.singleFlight(() =>
       this.request<{ data?: unknown }>('GET', '/credits').then((r) => {
         const src = mapAs<Credits>(asRecord(r?.data));
+        // A 2xx without a credits envelope (edge proxies, partial outages,
+        // M5.4 `{}` normalization) must not become a fabricated $0.00
+        // balance: throw so the adapter keeps the last good cached balance
+        // instead of overwriting it as fresh.
+        if (src.totalCredits === undefined && src.totalUsage === undefined) {
+          throw new OpenRouterApiError({
+            status: 200,
+            code: 200,
+            message: 'credits response has no data',
+          });
+        }
         const num = (v: unknown): number => {
           const n = Number(v);
           return Number.isFinite(n) ? n : 0;

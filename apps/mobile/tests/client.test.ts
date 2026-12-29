@@ -410,11 +410,13 @@ describe('OpenRouterClient', () => {
     expect(calls().some((c) => c.input.includes('example.invalid'))).toBe(false);
   });
 
-  it('tolerates a 2xx response with a missing data envelope (M5.4)', async () => {
+  it('tolerates a 2xx response with a missing data envelope (M5.4), except credits', async () => {
     const { client } = makeClient(async () => res(200, {}));
     const key = await client.getKeyStatus();
     expect(key.freeModelDailyRequests).toEqual({ used: 0, limit: 0, remaining: 0 });
-    await expect(client.getCredits()).resolves.toEqual({ totalCredits: 0, totalUsage: 0 });
+    // /credits is the exception: an empty envelope must not become a
+    // fabricated $0.00 balance that overwrites the cached balance as fresh.
+    await expect(client.getCredits()).rejects.toBeInstanceOf(OpenRouterApiError);
     await expect(client.getPreset('p1')).resolves.toEqual({});
     await expect(client.listAdminKeys()).resolves.toEqual([]);
   });
