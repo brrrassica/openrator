@@ -421,7 +421,7 @@ export default function HomePane({ engine, db, provider = 'all' }: Props) {
               <Pressable
                 key={p.slug}
                 style={styles.healthRow}
-                onPress={() => p.statusPageUrl && void Linking.openURL(p.statusPageUrl)}
+                onPress={() => p.statusPageUrl && void Linking.openURL(p.statusPageUrl).catch(() => undefined)}
               >
                 <View style={[styles.healthDot, { backgroundColor: dotColor }]} />
                 <Text style={{ color: t.text, flex: 1 }} numberOfLines={1}>

@@ -147,6 +147,9 @@ export default function OnboardingScreen({
             onValueChange={setIsMgmt}
             trackColor={{ false: t.border, true: t.accent }}
             thumbColor={t.accentText}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: isMgmt }}
+            accessibilityLabel="Also a management key — unlocks spend analytics, key list and key editing"
           />
           <Text style={[styles.rowText, { color: t.subtext }]}>
             Also a management key — unlocks 30-day spend analytics, key list and
