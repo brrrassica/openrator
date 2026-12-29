@@ -196,22 +196,22 @@
       "automated": true,
       "deviceRequired": true,
       "status": "yellow",
-      "evidence": "source-only v0.2.3 tag: manifests (package/app/eas), versionCode 6, and CHANGELOG agree; APK build + sideload + soak remain device-only",
+      "evidence": "source-only v0.2.4 tag: manifests (package/app/eas), versionCode 7, and CHANGELOG agree; APK build + sideload + soak remain device-only",
       "assertions": [
         {
           "name": "package.json and app.json versions agree",
           "ok": true,
-          "detail": "0.2.3 / 0.2.3 / release 0.2.3"
+          "detail": "0.2.4 / 0.2.4 / release 0.2.4"
         },
         {
           "name": "release version is semver",
           "ok": true,
-          "detail": "0.2.3"
+          "detail": "0.2.4"
         },
         {
           "name": "android versionCode is a positive integer and matches the release record",
           "ok": true,
-          "detail": "6 / release 6"
+          "detail": "7 / release 7"
         },
         {
           "name": "EAS production profile builds an internal APK",
@@ -221,7 +221,7 @@
         {
           "name": "CHANGELOG records the released version",
           "ok": true,
-          "detail": "## [0.2.3]"
+          "detail": "## [0.2.4]"
         },
         {
           "name": "source-only release records no fabricated APK identity",

@@ -2,6 +2,63 @@
 
 ![OpenRator v0.2 release banner](assets/release-banner.png)
 
+## [0.2.4] — 2026-12-29 — Two-pass self-audit fixes (source-only)
+
+### Fixed
+Two audit passes over the codebase (transport/sync, UI, state/credentials)
+found and fixed 21 unique defects, all regression-covered where testable:
+
+- **Transport & sync**
+  - An in-flight activity crawl could resurrect the previous key's purged
+    rows forever when a key rotation raced it; the write is now discarded if
+    the credential changed mid-crawl.
+  - A `/credits` 2xx with an empty envelope fabricated a fresh $0.00 balance,
+    destroying the last good cached value; it now throws and the cache is
+    kept (marked stale).
+  - Provider-scoped rollup replace dropped retained activity days 31–35;
+    rollups now span the full retention window.
+  - Activity refreshes record secure-store failures via touch/onError
+    instead of being silently swallowed by the scheduler.
+  - Migration 4 rolls back its scripted transaction on failure instead of
+    poisoning the connection.
+  - `start()` on a running engine reschedules via `setMode`, so the poll
+    cadence cannot desync from the foreground flag.
+  - The scheduler honors `ACTIVITY_BACKGROUND_MS` in background mode.
+- **Credentials & teardown**
+  - Management flags reconcile with the API after key rotation (the
+    add-provider form inherited the previous key's flag, permanently
+    locking or wrongly unlocking management features).
+  - Revoking the stored key from the Keys pane now verifies and purges the
+    credential, its data and the adapter — the engine no longer polls a dead
+    key, and in-flight refreshes cannot resurrect purged rows.
+  - `saveKey` rollback failures are surfaced instead of silently desyncing
+    the flag.
+  - Sign-out wipes data before credentials and rebuilds a fresh engine on
+    partial failure; `credential.*` settings are deleted, not blanked.
+  - Provider removal no longer restarts a stale engine or double-fires the
+    rebuild.
+- **UI**
+  - Per-invocation load guards ported to the spend, keys, catalog and policy
+    panes (stale provider-scope data could overwrite the new scope).
+  - Pull-to-refresh failures surface in the policy and catalog panes.
+  - The policy pane disables preset chips during a write, reloads presets on
+    engine events, and catches settings-write failures.
+  - A revealed minted key can no longer be discarded by one tap without a
+    confirm; a failed clipboard copy no longer reports "copied ✓".
+  - `Linking.openURL` handlers and onboarding's management Switch (a11y
+    label) got the same hardening as their siblings.
+  - Unmount mid-boot stops the half-built engine instead of leaving an
+    ownerless poller.
+- **Data & QA**
+  - Corrupted plan percentages no longer render as a healthy 0 %; the
+    device-run validator fails closed instead of crashing on missing fields.
+
+### Changed
+- Version bump to `0.2.4` (versionCode 7) across `package.json`, `app.json`,
+  `docs/release.json`, and the OpenCode client `User-Agent`.
+- The release banner version stamp is now derived from `package.json` and
+  regenerated (was pinned at v0.2.0).
+
 ## [0.2.3] — 2026-12-26 — Correctness hardening (source-only)
 
 ### Fixed
