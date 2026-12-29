@@ -34,7 +34,8 @@ export default function CatalogPane({ engine, db, provider = 'all' }: Props) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'name' | 'regions'>('name');
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);  const mounted = useRef(true);
+  const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(true);
 
   const load = useCallback(async (isCancelled: () => boolean = () => !mounted.current) => {
     try {
@@ -57,6 +58,7 @@ export default function CatalogPane({ engine, db, provider = 'all' }: Props) {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    setError(null);
     try {
       // Scoped refreshes rethrow provider failures (refreshAll settles
       // internally); without a catch the rejection escaped the

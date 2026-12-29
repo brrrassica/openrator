@@ -436,7 +436,14 @@ function CreateKeyForm({
   const [label, setLabel] = useState('');
   const [limit, setLimit] = useState('');
   const [reveal, dispatch] = React.useReducer(revealReducer, initialRevealState);
-  holdsSecretRef.current = holdsSecret(reveal);
+  // Effect, not a render-phase write: a render that never commits (or a
+  // batched unmount) would otherwise leave a stale `true` behind.
+  React.useEffect(() => {
+    holdsSecretRef.current = holdsSecret(reveal);
+    return () => {
+      holdsSecretRef.current = false;
+    };
+  }, [holdsSecretRef, reveal]);
   const [creating, setCreating] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<string | null>(null);
@@ -517,9 +524,18 @@ function CreateKeyForm({
           <View style={styles.actionRow}>
             <Pressable
               style={[styles.segment, { borderColor: t.accent }]}
-              onPress={() => {
-                void Clipboard.setStringAsync(reveal.keyValue as string);
-                dispatch({ type: 'copy' });
+              onPress={async () => {
+                try {
+                  await Clipboard.setStringAsync(reveal.keyValue as string);
+                  dispatch({ type: 'copy' });
+                } catch (e) {
+                  // For a show-once secret a failed copy must not be
+                  // reported as "copied ✓" — the user would discard the
+                  // panel believing the value is saved elsewhere.
+                  setErr(
+                    e instanceof Error ? `Copy failed: ${e.message}` : 'Copy failed',
+                  );
+                }
               }}
             >
               <Text style={{ color: t.accent, fontSize: 12, fontWeight: '700' }}>

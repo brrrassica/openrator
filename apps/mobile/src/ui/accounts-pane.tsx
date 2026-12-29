@@ -194,6 +194,7 @@ export default function AccountsPane({
     busyRef.current = true;
     setBusy(true);
     setError(null);
+    let rebuilt = false;
     try {
       // Drain in-flight refreshes before deleting the credential and cache:
       // a refresh that already read the credential can otherwise write key
@@ -203,16 +204,20 @@ export default function AccountsPane({
       await creds.clearProvider(id);
       await clearAllData(db, id);
       await load();
+      rebuilt = true;
       await onAccountsChanged?.();
     } catch (e) {
       // Do not `engine.start(true)` on the closed-over engine: onAccountsChanged
       // (App.rebuild) may already have stopped/replaced it, so starting the
       // stale object here would double-poll. Ask App to rebuild a fresh
-      // engine instead; if that also fails the error surfaces below.
-      try {
-        await onAccountsChanged?.();
-      } catch {
-        // surfaced with the original error
+      // engine instead — but only if the success path did not already run
+      // one (a chained failure must not stop and rebuild again).
+      if (!rebuilt) {
+        try {
+          await onAccountsChanged?.();
+        } catch {
+          // surfaced with the original error
+        }
       }
       setError(e instanceof Error ? e.message : String(e));
     } finally {

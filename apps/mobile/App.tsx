@@ -114,12 +114,19 @@ function Inner() {
         const providers = await creds.providersWithKeys();
         if (providers.length > 0) {
           const eng = await makeEngine(creds, db, setNote);
+          if (cancel) {
+            // Unmounted mid-boot: a started engine would poll with no owner
+            // (the remounted instance installs its own), so stop it here.
+            eng.stop();
+            return;
+          }
           installEngine(eng);
           eng.start(true);
           void eng.refreshAll();
           setStage('ready');
           return;
         }
+        if (cancel) return;
         setStage('onboarding');
       } catch (e) {
         setNote(e instanceof Error ? e.message : String(e));
@@ -228,16 +235,23 @@ function Inner() {
             // after partial deletes — wiping the DB first keeps the two
             // stores consistent if either step fails.
             await clearAllData(ctx.db);
-            await ctx.creds.clear();
             // clearAllData preserves credential.* rows (only readers are the
             // label fallbacks); delete them instead of writing '' residue.
             await ctx.db.runAsync("DELETE FROM settings WHERE key LIKE 'credential.%'");
+            await ctx.creds.clear();
           } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
-            // Stay on the current screen with the failure visible. Do not
-            // restart the old engine here: its adapters pre-date the partial
-            // wipe, so App rebuilds a fresh engine via the accounts pane
-            // instead of double-polling with a stale one.
+            // Do not restart the OLD engine: its adapters pre-date the wipe.
+            // Rebuild a fresh one instead so the remaining providers (those
+            // whose credential delete survived) keep syncing; if that also
+            // fails, the app is dead anyway and the error is what matters.
+            try {
+              const fallback = await makeEngine(ctx.creds, ctx.db, setNote);
+              installEngine(fallback);
+              fallback.start(true);
+            } catch {
+              // Nothing more we can do; surface the original error.
+            }
             setNote(message);
             throw e;
           }

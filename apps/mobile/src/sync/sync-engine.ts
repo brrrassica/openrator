@@ -38,6 +38,7 @@ import {
   ProviderManagement,
 } from '../providers/types';
 import { fixedOpenRouterAdapter } from '../providers/openrouter/adapter';
+import { getDescriptor } from '../providers/registry';
 
 export type SourceName = 'credits' | 'balance' | 'activity' | 'providers' | 'models';
 
@@ -234,6 +235,12 @@ export class SyncEngine {
    * the adapter — like Accounts → remove does — so the engine stops polling
    * with a dead key and the UI stops showing the revoked key's usage.
    * Non-auth failures (offline, 5xx) keep everything as-is.
+   *
+   * Mirrors Accounts → remove ordering: stop() first so in-flight refreshes
+   * (which read the credential before the purge) cannot resurrect rows
+   * afterwards, and timers for the dead provider are torn down instead of
+   * firing "not configured" forever. The engine restarts on the remaining
+   * providers at the end.
    */
   async purgeIfRevoked(provider: ProviderId = 'openrouter'): Promise<boolean> {
     const adapter = this.adapters.get(provider);
@@ -245,10 +252,14 @@ export class SyncEngine {
       return false; // still valid — the revoked key was a different one
     } catch (e) {
       if (!(e instanceof OpenRouterApiError) || e.status !== 401) throw e;
+      await this.stop(); // drains in-flight refreshes + stops all timers
       await this.creds.clearProvider(provider);
       await clearAllData(this.db, provider);
       this.adapters.delete(provider);
       this.statuses.delete(provider);
+      this.emit();
+      // Restart background sync for the providers that remain.
+      this.start(true);
       return true;
     }
   }
@@ -266,10 +277,17 @@ export class SyncEngine {
       // the Accounts "add provider" form inherits the previous key's flag on
       // rotation, and nothing else repairs it — a stale '1' polls management
       // endpoints with a standard key (403 loops), a stale '0' permanently
-      // locks analytics/key management.
-      const storedFlag = await this.creds.isManagementFlag(provider);
-      if (storedFlag !== snapshot.isManagement) {
-        await this.creds.setManagementFlag(snapshot.isManagement, provider);
+      // locks analytics/key management. Only for providers where a
+      // management key can exist at all (the others hardcode false), and
+      // best-effort: a secure-store hiccup must not abort the whole credits
+      // refresh (key row/balance/plan persist below).
+      if (getDescriptor(provider).supportsManagementKey) {
+        const storedFlag = await this.creds.isManagementFlag(provider);
+        if (storedFlag !== snapshot.isManagement) {
+          await this.creds
+            .setManagementFlag(snapshot.isManagement, provider)
+            .catch(() => undefined);
+        }
       }
 
       await upsertKeyRow(this.db, {
@@ -395,8 +413,16 @@ export class SyncEngine {
       // key's rows — writing now would resurrect them permanently (the
       // purge only fires again when a NEWER hash appears). Discard instead.
       const current = await this.credential(provider);
-      if (current?.key !== credential.key) {
-        this.touch(provider, 'activity', 'key rotated during refresh');
+      if (
+        !current ||
+        current.key !== credential.key ||
+        current.managementKey !== credential.managementKey
+      ) {
+        this.touch(
+          provider,
+          'activity',
+          current ? 'key rotated during refresh' : 'credential removed during refresh',
+        );
         return null;
       }
       const rows: ActivityRow[] = usage.map((u) => ({
@@ -578,13 +604,16 @@ export class SyncEngine {
     const creditsEvery = this.foreground
       ? POLL.CREDITS_FOREGROUND_MS
       : POLL.CREDITS_BACKGROUND_MS;
+    const activityEvery = this.foreground
+      ? POLL.ACTIVITY_FOREGROUND_MS
+      : POLL.ACTIVITY_BACKGROUND_MS;
     this.timers = [];
     for (const provider of this.getProviders()) {
       this.timers.push(
         every(creditsEvery, () => {
           void this.refreshCredits(provider).catch(() => undefined);
         }),
-        every(POLL.ACTIVITY_FOREGROUND_MS, () => {
+        every(activityEvery, () => {
           void this.refreshActivity(provider).catch(() => undefined);
         }),
         every(POLL.SNAPSHOT_DAILY_MS, () => {
