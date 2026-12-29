@@ -371,16 +371,16 @@ export class SyncEngine {
       this.touch(provider, 'activity', 'not supported');
       return null;
     }
-    const credential = await this.credential(provider);
-    // OpenRouter gates /activity behind a management key. Providers that
-    // expose activity with the normal key are governed only by capabilities.
-    const needsManagement =
-      provider === 'openrouter' && !credential?.isManagement && !credential?.managementKey;
-    if (!credential || needsManagement) {
-      this.touch(provider, 'activity', 'management key required');
-      return null;
-    }
     try {
+      const credential = await this.credential(provider);
+      // OpenRouter gates /activity behind a management key. Providers that
+      // expose activity with the normal key are governed only by capabilities.
+      const needsManagement =
+        provider === 'openrouter' && !credential?.isManagement && !credential?.managementKey;
+      if (!credential || needsManagement) {
+        this.touch(provider, 'activity', 'management key required');
+        return null;
+      }
       const today = fmtDay(new Date());
       // Inclusive window of exactly ACTIVITY_WINDOW_DAYS days (the API
       // exposes 30 days): `-(days - 1)` matches spend-summary's convention.
@@ -389,6 +389,16 @@ export class SyncEngine {
         fromDay,
         toDay: today,
       });
+      // The crawl takes minutes while `credits:<p>` refreshes run
+      // concurrently (serialize() only dedupes per source). If the key was
+      // rotated mid-crawl, the key-change purge already deleted this old
+      // key's rows — writing now would resurrect them permanently (the
+      // purge only fires again when a NEWER hash appears). Discard instead.
+      const current = await this.credential(provider);
+      if (current?.key !== credential.key) {
+        this.touch(provider, 'activity', 'key rotated during refresh');
+        return null;
+      }
       const rows: ActivityRow[] = usage.map((u) => ({
         provider: u.provider,
         day: u.day,
@@ -406,9 +416,12 @@ export class SyncEngine {
         addDays(today, -(POLL.ACTIVITY_RETENTION_DAYS - 1)),
         provider,
       );
+      // Rollups must cover the full retention window, not just the API
+      // window: the provider-scoped replace would otherwise drop retained
+      // days 31–35 that are still present in endpoint_activity.
       const keep = await getActivityRows(this.db, {
         provider,
-        fromDay,
+        fromDay: addDays(today, -(POLL.ACTIVITY_RETENTION_DAYS - 1)),
       });
       // Provider-scoped replace drops rollups for days pruned out of activity.
       await replaceDailyRollups(this.db, computeDailyRollups(keep), provider);
@@ -522,8 +535,15 @@ export class SyncEngine {
   // ---- scheduler ----------------------------------------------------------
 
   start(foreground = true): void {
+    if (this.running) {
+      // Like setMode: only mutating this.foreground without rebuilding the
+      // timers desyncs the poll cadence from the flag (a start(true) on a
+      // background-cadence engine would leave 15-min timers running while
+      // claiming to be foreground).
+      this.setMode(foreground);
+      return;
+    }
     this.foreground = foreground;
-    if (this.running) return;
     this.running = true;
     this.schedule();
   }
