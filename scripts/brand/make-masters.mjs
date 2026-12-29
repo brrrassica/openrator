@@ -18,6 +18,12 @@ const SVG_DIR = path.join(ROOT, 'brand', 'svg');
 const TRACE = path.join(ROOT, 'brand', 'generated', 'mark-trace.svg');
 
 const trace = readFileSync(TRACE, 'utf8');
+
+// Version stamp derives from the app package.json so the banner cannot
+// drift from the released version again.
+const APP_VERSION = JSON.parse(
+  readFileSync(path.join(ROOT, 'apps', 'mobile', 'package.json'), 'utf8'),
+).version;
 const dm = trace.match(/\sd="([^"]+)"/);
 if (!dm) throw new Error('could not find a path in brand/generated/mark-trace.svg');
 const D = dm[1];
@@ -179,7 +185,7 @@ ${markPath('url(#brand)')}
   </g>
   <text x="800" y="735" text-anchor="middle" fill="#FFFFFF" font-family="Liberation Sans" font-size="150" font-weight="700" letter-spacing="-2">OpenRator</text>
   <text x="800" y="808" text-anchor="middle" fill="#9FD9F2" font-family="Liberation Sans" font-size="44" font-weight="700" letter-spacing="1">One pane for every AI bill</text>
-  <text x="1540" y="70" text-anchor="end" fill="#5F728A" font-family="Liberation Sans" font-size="26" font-weight="700" letter-spacing="2">v0.2.0</text>
+  <text x="1540" y="70" text-anchor="end" fill="#5F728A" font-family="Liberation Sans" font-size="26" font-weight="700" letter-spacing="2">v${APP_VERSION}</text>
 `,
   ),
 
