@@ -2,7 +2,7 @@
 
 ![OpenRator v0.2 release banner](assets/release-banner.png)
 
-## [0.2.4] — 2026-12-29 — Two-pass self-audit fixes (source-only)
+## [0.2.4] — 2026-12-29 — Two-pass self-audit fixes
 
 ### Fixed
 Two audit passes over the codebase (transport/sync, UI, state/credentials)

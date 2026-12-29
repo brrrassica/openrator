@@ -1,7 +1,12 @@
 {
-  "status": "source",
+  "status": "artifact",
   "version": "0.2.4",
   "versionCode": 7,
+  "buildId": "f570394a-d672-4b4d-bc6e-249d852e3daa",
+  "commit": "7faba6e8486d39365d661ff8295e0f7c7d864677",
+  "sha256": "7d6c50793d8e558d3d8cc40b0a88184b5edb93db4dda7e553696672cbbf0c051",
   "tag": "v0.2.4",
+  "apkUrl": "https://github.com/brrrassica/openrator/releases/download/v0.2.4/openrator-0.2.4.apk",
+  "bytes": 86738744,
   "releasedAt": "2026-12-29"
 }

@@ -196,7 +196,7 @@
       "automated": true,
       "deviceRequired": true,
       "status": "yellow",
-      "evidence": "source-only v0.2.4 tag: manifests (package/app/eas), versionCode 7, and CHANGELOG agree; APK build + sideload + soak remain device-only",
+      "evidence": "manifests (package/app/eas) + docs/release.json agree with the CHANGELOG; sideload + crash-free soak remain device-only",
       "assertions": [
         {
           "name": "package.json and app.json versions agree",
@@ -224,9 +224,14 @@
           "detail": "## [0.2.4]"
         },
         {
-          "name": "source-only release records no fabricated APK identity",
+          "name": "APK SHA-256 is 64 lowercase hex characters",
           "ok": true,
-          "detail": "APK identity pending build"
+          "detail": "7d6c50793d8e"
+        },
+        {
+          "name": "APK build id and commit are recorded",
+          "ok": true,
+          "detail": "f570394a-d672-4b4d-bc6e-249d852e3daa / 7faba6e8486d39365d661ff8295e0f7c7d864677"
         }
       ]
     }

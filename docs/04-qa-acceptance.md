@@ -12,7 +12,7 @@ Column key: 🟢 = automated evidence complete · 🟡 = automated part passes, 
 | 4 | Provider toggle writes provider.ignore, reads back; UI rollback on failure | pass | pending | 🟡 | routing write/read-back/rollback verified on the serialized preset body; live OpenRouter read-back needs a device |
 | 5 | Key edit/revoke works and reflects on dashboard immediately | pass | pending | 🟡 | list/patch/delete/create wire contracts + reveal invariant verified; dashboard reflection needs a management key on a device |
 | 6 | No credential leaves the device except TLS to openrouter.ai | pass | n/a | 🟢 | transport header/body audit + persisted-field audit; also covered by tests/secrets-guard.test.ts in CI |
-| 7 | Builds via Expo, installs on Android 12+ without crash | pass | pending | 🟡 | source-only v0.2.4 tag: manifests (package/app/eas), versionCode 7, and CHANGELOG agree; APK build + sideload + soak remain device-only |
+| 7 | Builds via Expo, installs on Android 12+ without crash | pass | pending | 🟡 | manifests (package/app/eas) + docs/release.json agree with the CHANGELOG; sideload + crash-free soak remain device-only |
 
 ### Automated sub-checks
 
@@ -70,4 +70,5 @@ Column key: 🟢 = automated evidence complete · 🟡 = automated part passes, 
 - ✅ android versionCode is a positive integer and matches the release record — 7 / release 7
 - ✅ EAS production profile builds an internal APK — production/apk/internal
 - ✅ CHANGELOG records the released version — ## [0.2.4]
-- ✅ source-only release records no fabricated APK identity — APK identity pending build
+- ✅ APK SHA-256 is 64 lowercase hex characters — 7d6c50793d8e
+- ✅ APK build id and commit are recorded — f570394a-d672-4b4d-bc6e-249d852e3daa / 7faba6e8486d39365d661ff8295e0f7c7d864677

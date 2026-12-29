@@ -2,7 +2,7 @@
 
 ![OpenRator horizontal lockup](assets/lockup-horizontal.png)
 
-**Status:** source-only release, 2026-12-29 — APK artifact pending.
+**Status:** released 2026-12-29 — signed APK attached (`openrator-0.2.4.apk`).
 **Version:** `0.2.4` · **versionCode:** `7` · **package:** `tech.alatcerdas.openrator`.
 **Scope:** Android only, private APK (BYOK, no accounts, no analytics SDK).
 
@@ -40,6 +40,14 @@ acceptance gates green at release.
 
 ## Release artifact
 
-Source-only: no APK identity is recorded yet (`docs/release.json`
-`status: "source"`). The APK build, SHA-256 and device evidence follow the
-[checklist](04-qa-checklist.md) flow once `v0.2.4` is tagged.
+- `openrator-0.2.4.apk` — EAS build `f570394a-d672-4b4d-bc6e-249d852e3daa`,
+  commit `7faba6e`, built from tag `v0.2.4` on the `production` profile.
+- Size: 86,738,744 bytes · SHA-256:
+  `7d6c50793d8e558d3d8cc40b0a88184b5edb93db4dda7e553696672cbbf0c051`.
+- Signing certificate SHA-256:
+  `389f40887d99b5947ae467e6120554d2c54afc12103123559bbb26f8c30ae79f`
+  (shared with the v0.1.1, v0.2.0 and v0.2.1 APKs).
+- Sideloaded on a Vivo Y29 (Android 15) via ADB; the two-device evidence pass
+  and 72 h soak remain per the [checklist](04-qa-checklist.md).
+
+## Notes
