@@ -24,7 +24,7 @@ import { SyncEngine } from '../sync/sync-engine';
 import { ProviderId, ProviderManagement } from '../providers/types';
 import { AdminKey, KeyRow } from '../core/types';
 import { fmtUsd } from './chart-math';
-import { initialRevealState, revealReducer, runSingleFlight } from './keys-flow';
+import { initialRevealState, revealReducer, holdsSecret, runSingleFlight } from './keys-flow';
 import { useTheme } from './theme';
 
 interface Props {
@@ -66,6 +66,8 @@ export default function KeysPane({ engine, db, provider = 'openrouter', onSignOu
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(true);
+  /** True while CreateKeyForm is showing a minted-but-unsaved secret. */
+  const createKeySecretRef = useRef(false);
 
   // Per-invocation cancel check (same fix as home-pane: the shared mounted
   // ref could not tell an in-flight load from the previous provider scope
@@ -145,6 +147,28 @@ export default function KeysPane({ engine, db, provider = 'openrouter', onSignOu
             <Pressable
               style={[styles.segment, { borderColor: t.accent }]}
               onPress={() => {
+                // The reveal box is the only copy of a minted key: closing
+                // the panel while it is on screen (header "cancel", or a
+                // later mount/unmount) destroys it forever — the key already
+                // exists server-side. Confirm first.
+                if (creating && createKeySecretRef.current) {
+                  Alert.alert(
+                    'Discard the revealed key?',
+                    'It was created on OpenRouter and is shown only once. If you have not copied it, it cannot be recovered.',
+                    [
+                      { text: 'Keep it open', style: 'cancel' },
+                      {
+                        text: 'Discard',
+                        style: 'destructive',
+                        onPress: () => {
+                          setCreating(false);
+                          setEditingId(null);
+                        },
+                      },
+                    ],
+                  );
+                  return;
+                }
                 setCreating((c) => !c);
                 setEditingId(null);
               }}
@@ -159,6 +183,7 @@ export default function KeysPane({ engine, db, provider = 'openrouter', onSignOu
           {creating ? (
             <CreateKeyForm
               theme={t}
+              holdsSecretRef={createKeySecretRef}
               onDone={async () => {
                 setCreating(false);
                 await load();
@@ -196,6 +221,8 @@ export default function KeysPane({ engine, db, provider = 'openrouter', onSignOu
                 <KeyEditor
                   theme={t}
                   adminKey={ak}
+                  engine={engine}
+                  provider={target}
                   management={engine.management}
                   onDone={async () => {
                     setEditingId(null);
@@ -259,11 +286,15 @@ function WindowStat({ label, value, theme: t }: { label: string; value: string; 
 
 function KeyEditor({
   adminKey,
+  engine,
+  provider,
   management,
   theme: t,
   onDone,
 }: {
   adminKey: AdminKey;
+  engine: SyncEngine;
+  provider: ProviderId;
   management: ProviderManagement;
   theme: ReturnType<typeof useTheme>;
   onDone: () => Promise<void>;
@@ -319,6 +350,13 @@ function KeyEditor({
           onPress: () => {
             management
               .deleteKey(adminKey.hash)
+              .then(async () => {
+                // If the revoked key was the one stored on this device, the
+                // engine would keep polling a dead credential and the UI
+                // would keep showing its usage. Verify and, on 401, drop
+                // credential + data like Accounts → remove does.
+                await engine.purgeIfRevoked(provider).catch(() => undefined);
+              })
               .then(onDone)
               .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
           },
@@ -386,14 +424,19 @@ function CreateKeyForm({
   management,
   theme: t,
   onDone,
+  holdsSecretRef,
 }: {
   management: ProviderManagement;
   theme: ReturnType<typeof useTheme>;
   onDone: () => Promise<void>;
+  /** Mirrors whether a minted-but-unsaved secret is on screen, so the pane's
+   * header close button can warn before discarding it. */
+  holdsSecretRef: React.MutableRefObject<boolean>;
 }) {
   const [label, setLabel] = useState('');
   const [limit, setLimit] = useState('');
   const [reveal, dispatch] = React.useReducer(revealReducer, initialRevealState);
+  holdsSecretRef.current = holdsSecret(reveal);
   const [creating, setCreating] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<string | null>(null);
