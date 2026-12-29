@@ -86,7 +86,8 @@ const MIGRATIONS: Array<(db: SqlDb) => Promise<void>> = [
   },
   // 4 — provider-keyed cache (M7.5). Rebuild-with-copy keeps v0.1 rows.
   async (db) => {
-    await db.execAsync(`
+    try {
+      await db.execAsync(`
       BEGIN;
       CREATE TABLE keys_v4 (
         provider TEXT NOT NULL DEFAULT '${DEFAULT_PROVIDER}',
@@ -175,6 +176,15 @@ const MIGRATIONS: Array<(db: SqlDb) => Promise<void>> = [
       );
       COMMIT;
     `);
+    } catch (e) {
+      // A statement failing mid-script leaves the transaction open; without
+      // a rollback every later write on this connection fails permanently
+      // ("cannot start a transaction within a transaction"). Roll back
+      // best-effort — harmless if the failure happened before BEGIN or after
+      // COMMIT — then surface the original error.
+      await db.execAsync('ROLLBACK;').catch(() => undefined);
+      throw e;
+    }
   },
 ];
 
