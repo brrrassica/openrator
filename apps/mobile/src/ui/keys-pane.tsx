@@ -67,29 +67,31 @@ export default function KeysPane({ engine, db, provider = 'openrouter', onSignOu
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(true);
 
-  const load = useCallback(async () => {
+  // Per-invocation cancel check (same fix as home-pane: the shared mounted
+  // ref could not tell an in-flight load from the previous provider scope
+  // apart); default keeps the mount guard for the onRefresh path.
+  const load = useCallback(async (isCancelled: () => boolean = () => !mounted.current) => {
     try {
       const rows = await getKeyRows(db, target);
       const isMgmt = await engine.isManagementKey(target);
-      if (mounted.current) {
-        setKey(rows[0] ?? null);
-        setMgmt(isMgmt);
-      }
+      if (isCancelled()) return;
+      setKey(rows[0] ?? null);
+      setMgmt(isMgmt);
       if (isMgmt) {
         const list = await engine.management.listKeys();
-        if (mounted.current) setAdminKeys(list);
+        if (!isCancelled()) setAdminKeys(list);
       }
     } catch (e) {
-      if (mounted.current) setError(e instanceof Error ? e.message : String(e));
+      if (!isCancelled()) setError(e instanceof Error ? e.message : String(e));
     }
   }, [engine, db, target]);
 
   useEffect(() => {
-    mounted.current = true;
-    void load();
-    const unsub = engine.subscribe(() => void load());
+    let cancelled = false;
+    void load(() => cancelled);
+    const unsub = engine.subscribe(() => void load(() => cancelled));
     return () => {
-      mounted.current = false;
+      cancelled = true;
       unsub();
     };
   }, [engine, load]);

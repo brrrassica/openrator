@@ -52,24 +52,37 @@ export default function AccountsPane({
   const [manualSaved, setManualSaved] = useState(false);
   const month = new Date().toISOString().slice(0, 7);
 
-  const load = useCallback(async () => {
-    const ids = await creds.providersWithKeys();
-    setConfigured(ids);
-    const next: Record<string, string> = {};
-    for (const id of ids) {
-      next[id] =
-        (await creds.getLabel(id)) ??
-        (await getProviderSetting(db, id, 'account.label')) ??
-        (await getProviderSetting(db, id, 'credential.key_hash')) ??
-        'saved key';
+  const load = useCallback(async (isCancelled: () => boolean = () => false) => {
+    try {
+      const ids = await creds.providersWithKeys();
+      if (isCancelled()) return;
+      setConfigured(ids);
+      const next: Record<string, string> = {};
+      for (const id of ids) {
+        next[id] =
+          (await creds.getLabel(id)) ??
+          (await getProviderSetting(db, id, 'account.label')) ??
+          (await getProviderSetting(db, id, 'credential.key_hash')) ??
+          'saved key';
+      }
+      if (isCancelled()) return;
+      setLabels(next);
+    } catch {
+      // A failed credential/settings read (e.g. a locked keychain) must not
+      // escape the `void load()` call sites unhandled; keep last-known state.
     }
-    setLabels(next);
   }, [creds, db]);
 
   useEffect(() => {
-    void load();
-    const unsub = engine.subscribe(() => void load());
-    return unsub;
+    let cancelled = false;
+    void load(() => cancelled);
+    const unsub = engine.subscribe(() => void load(() => cancelled));
+    return () => {
+      // Shell unmounts this pane on every tab switch; without the cancel
+      // flag a slow load resolved into setState after unmount.
+      cancelled = true;
+      unsub();
+    };
   }, [engine, load]);
 
   const descriptor = providers.find((p) => p.id === selected) ?? providers[0];

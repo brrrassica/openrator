@@ -54,43 +54,48 @@ export default function SpendPane({ engine, db, provider = 'all' }: Props) {
   const [donutSize, setDonutSize] = useState(120);
   const mounted = useRef(true);
 
-  const load = useCallback(async () => {
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      const from = addDays(today, -34); // 35-day retention guard
-      const providerFilter = provider === 'all' ? undefined : provider;
-      const [act, prov, keys, manualRows] = await Promise.all([
-        getActivityRows(db, { fromDay: from, provider: providerFilter }),
-        listProvidersFromDb(db, providerFilter),
-        getKeyRows(db, providerFilter),
-        listManualUsage(db, providerFilter),
-      ]);
-      const month = today.slice(0, 7);
-      setManualTotal(
-        manualRows
-          .filter((r) => r.month === month)
-          .reduce((s, r) => s + r.amountUsd, 0),
-      );
-      const k =
-        provider === 'all'
-          ? combineKeyRows(keys, 'All providers')
-          : keys[0] ?? null;
-      if (mounted.current) {
+  // Per-invocation cancel check; default keeps the mount guard for the
+  // onRefresh path. (Same fix as home-pane: the shared mounted ref could not
+  // tell an in-flight load from the previous provider scope apart.)
+  const load = useCallback(
+    async (isCancelled: () => boolean = () => !mounted.current) => {
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const from = addDays(today, -34); // 35-day retention guard
+        const providerFilter = provider === 'all' ? undefined : provider;
+        const [act, prov, keys, manualRows] = await Promise.all([
+          getActivityRows(db, { fromDay: from, provider: providerFilter }),
+          listProvidersFromDb(db, providerFilter),
+          getKeyRows(db, providerFilter),
+          listManualUsage(db, providerFilter),
+        ]);
+        if (isCancelled()) return;
+        const month = today.slice(0, 7);
+        setManualTotal(
+          manualRows
+            .filter((r) => r.month === month)
+            .reduce((s, r) => s + r.amountUsd, 0),
+        );
+        const k =
+          provider === 'all'
+            ? combineKeyRows(keys, 'All providers')
+            : keys[0] ?? null;
         setRows(act);
         setProviders(prov);
         setKey(k);
+      } catch {
+        // offline-safe: keep last-known
       }
-    } catch {
-      // offline-safe: keep last-known
-    }
-  }, [db, provider]);
+    },
+    [db, provider],
+  );
 
   useEffect(() => {
-    mounted.current = true;
-    void load();
-    const unsub = engine.subscribe(() => void load());
+    let cancelled = false;
+    void load(() => cancelled);
+    const unsub = engine.subscribe(() => void load(() => cancelled));
     return () => {
-      mounted.current = false;
+      cancelled = true;
       unsub();
     };
   }, [engine, load]);
@@ -298,7 +303,7 @@ function EndpointRows({
           key={e.endpoint}
           style={styles.endpointRow}
           disabled={!e.statusPageUrl}
-          onPress={() => e.statusPageUrl && void Linking.openURL(e.statusPageUrl)}
+          onPress={() => e.statusPageUrl && void Linking.openURL(e.statusPageUrl).catch(() => undefined)}
         >
           <View style={{ flex: 1, paddingRight: 8 }}>
             <Text style={{ color: t.text, fontSize: 12, fontWeight: '600' }} numberOfLines={1} ellipsizeMode="middle">
