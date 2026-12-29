@@ -115,7 +115,11 @@ export function validateDeviceRun(
   push('date is an ISO day', ISO_DAY.test(run.date), run.date || 'missing');
   push('tester is recorded', filled(run.tester), run.tester || 'missing');
   push('APK build id is recorded', filled(run.apkBuildId), run.apkBuildId || 'missing');
-  push('APK SHA-256 is 64 lowercase hex', HEX64.test(run.apkSha256), run.apkSha256.slice(0, 12));
+  push(
+    'APK SHA-256 is 64 lowercase hex',
+    HEX64.test(run.apkSha256 ?? ''),
+    (run.apkSha256 ?? '').slice(0, 12),
+  );
   push('version is semver', SEMVER.test(run.version), run.version || 'missing');
   push(
     'versionCode is a positive integer',
@@ -137,7 +141,7 @@ export function validateDeviceRun(
         run.apkBuildId === expected.buildId &&
         run.apkSha256 === expected.sha256 &&
         run.commit === expected.commit,
-      `${run.version}/${run.versionCode}/${run.apkBuildId.slice(0, 8)}/${run.commit}`,
+      `${run.version}/${run.versionCode}/${(run.apkBuildId ?? '').slice(0, 8)}/${run.commit}`,
     );
   }
 

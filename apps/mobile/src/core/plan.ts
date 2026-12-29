@@ -47,8 +47,13 @@ export function buildPlanInfo(settings: Record<string, string | null>): PlanInfo
   for (const window of PLAN_WINDOW_ORDER) {
     const raw = settings[planSettingSuffix(window, 'used_pct')];
     if (raw === null || raw === undefined || raw === '') continue;
+    const pct = Number(raw);
+    // Corrupted/non-numeric stored values must not render as a healthy
+    // 0 % (clampPct(NaN) is 0), which would mask a sync failure; skip the
+    // window instead so the card shows "unknown" state for it.
+    if (!Number.isFinite(pct)) continue;
     const resetsAt = settings[planSettingSuffix(window, 'resets_at')] || null;
-    windows.push({ window, usedPct: clampPct(Number(raw)), resetsAt });
+    windows.push({ window, usedPct: clampPct(pct), resetsAt });
   }
   const status = settings['account.plan_status'];
   if (!name && windows.length === 0) return null;
